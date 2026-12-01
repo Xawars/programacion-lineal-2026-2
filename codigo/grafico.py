@@ -188,7 +188,98 @@ def _z_de(punto, c):
     return c[0] * punto[0] + c[1] * punto[1]
 
 
-def figura(problema, resultado):
+def _num(valor):
+    valor = float(valor)
+    if abs(valor) < 1e-6:
+        return "0"
+    if abs(valor - round(valor)) < 1e-6:
+        return str(int(round(valor)))
+    return f"{valor:.4g}"
+
+
+def _medir(texto, letra):
+    lineas = texto.split("<br>")
+    ancho = max(len(linea) for linea in lineas) * letra * 0.58 + 12
+    alto = len(lineas) * letra * 1.3 + 10
+    return ancho, alto
+
+
+def _ubicar(etiquetas, tope, letra):
+    """Cada texto se corre, en píxeles, hacia un lado que no pise a otro."""
+    if not etiquetas:
+        return []
+    lado = 380.0
+    escala = lado / (tope + 1.0)
+    cx = sum(item["x"] for item in etiquetas) / len(etiquetas)
+    cy = sum(item["y"] for item in etiquetas) / len(etiquetas)
+    direcciones = [
+        (0, 1),
+        (1, 0.2),
+        (-1, 0.2),
+        (0, -1),
+        (0.8, 0.8),
+        (-0.8, 0.8),
+        (0.8, -0.8),
+        (-0.8, -0.8),
+        (1, -0.45),
+        (-1, -0.45),
+        (0.35, 1),
+        (-0.35, 1),
+    ]
+    radios = [letra * 2.2, letra * 3.6, letra * 5.1, letra * 6.8]
+
+    def en_pixeles(x, y):
+        return ((x + 1.0) * escala, (y + 1.0) * escala)
+
+    def choca(caja, otras):
+        x, y, ancho, alto = caja
+        for ox, oy, oancho, oalto in otras:
+            if abs(x - ox) < (ancho + oancho) / 2 + 8 and abs(y - oy) < (alto + oalto) / 2 + 6:
+                return True
+        return False
+
+    puestas = []
+    cajas = []
+    marcas = [(*en_pixeles(item["x"], item["y"]), 22, 22) for item in etiquetas]
+    for item in sorted(etiquetas, key=lambda actual: actual["prioridad"]):
+        px, py = en_pixeles(item["x"], item["y"])
+        ancho, alto = _medir(item["texto"], letra)
+        vx, vy = item["x"] - cx, item["y"] - cy
+        norma = (vx * vx + vy * vy) ** 0.5 or 1.0
+        vx, vy = vx / norma, vy / norma
+        propio = (px, py, 22, 22)
+        ocupado = cajas + [marca for marca in marcas if marca != propio]
+        elegido = None
+        nota_elegida = -1e18
+        for radio in radios:
+            for dx, dy in direcciones:
+                largo = (dx * dx + dy * dy) ** 0.5
+                ux, uy = dx / largo, dy / largo
+                sx, sy = ux * radio, uy * radio
+                caja = (px + sx, py + sy, ancho, alto)
+                fuera = 0
+                if caja[0] - ancho / 2 < -64 or caja[0] + ancho / 2 > lado + 64:
+                    fuera += 40
+                if caja[1] - alto / 2 < -48 or caja[1] + alto / 2 > lado + 36:
+                    fuera += 40
+                nota = ux * vx * 25 + uy * vy * 25 - radio * 0.12 - fuera
+                if choca(caja, ocupado):
+                    nota -= 500
+                if nota > nota_elegida:
+                    nota_elegida = nota
+                    elegido = (sx, sy, caja, nota)
+            if elegido is not None and elegido[3] > -80:
+                break
+        sx, sy, caja, _ = elegido
+        puesto = dict(item)
+        puesto["xshift"] = sx
+        puesto["yshift"] = sy
+        puestas.append(puesto)
+        cajas.append(caja)
+    return puestas
+
+
+def figura(problema, resultado, tamano=18):
     import plotly.graph_objects as go
 
     if len(problema.c) != 2:
@@ -286,27 +377,37 @@ def figura(problema, resultado):
         else:
             otros.append((punto, z_punto))
 
+    etiquetas = []
     if otros:
         fig.add_trace(
             go.Scatter(
                 x=[p[0] for p, _ in otros],
                 y=[p[1] for p, _ in otros],
-                mode="markers+text",
+                mode="markers",
                 name="Vértices factibles",
-                text=[f"({p[0]:.4g}, {p[1]:.4g})<br>Z={z:.4g}" for p, z in otros],
-                textposition="top center",
+                text=[f"({_num(p[0])}, {_num(p[1])})<br>Z = {_num(z)}" for p, z in otros],
+                hovertemplate="%{text}<extra></extra>",
                 marker={"size": 9, "color": "#2f7d4a"},
             )
         )
+        for punto, z in otros:
+            etiquetas.append(
+                {
+                    "x": punto[0],
+                    "y": punto[1],
+                    "texto": f"({_num(punto[0])}, {_num(punto[1])})<br>Z = {_num(z)}",
+                    "prioridad": 1,
+                }
+            )
     if no_factibles:
         fig.add_trace(
             go.Scatter(
                 x=[p[0] for p in no_factibles],
                 y=[p[1] for p in no_factibles],
-                mode="markers+text",
+                mode="markers",
                 name="Vértices no factibles",
-                text=[f"({p[0]:.4g}, {p[1]:.4g})<br>no factible" for p in no_factibles],
-                textposition="bottom center",
+                text=[f"({_num(p[0])}, {_num(p[1])})<br>no factible" for p in no_factibles],
+                hovertemplate="%{text}<extra></extra>",
                 marker={"size": 8, "color": "#9b3d6e"},
             )
         )
@@ -315,15 +416,24 @@ def figura(problema, resultado):
             go.Scatter(
                 x=[p[0] for p, _ in optimos],
                 y=[p[1] for p, _ in optimos],
-                mode="markers+text",
+                mode="markers",
                 name="Óptimo",
                 text=[
-                    f"óptimo ({p[0]:.4g}, {p[1]:.4g})<br>Z={z:.4g}" for p, z in optimos
+                    f"óptimo ({_num(p[0])}, {_num(p[1])})<br>Z = {_num(z)}" for p, z in optimos
                 ],
-                textposition="bottom center",
-                marker={"size": 14, "color": "#b45309", "symbol": "star"},
+                hovertemplate="%{text}<extra></extra>",
+                marker={"size": 16, "color": "#b45309", "symbol": "star"},
             )
         )
+        for punto, z in optimos:
+            etiquetas.append(
+                {
+                    "x": punto[0],
+                    "y": punto[1],
+                    "texto": f"óptimo ({_num(punto[0])}, {_num(punto[1])})<br>Z = {_num(z)}",
+                    "prioridad": 0,
+                }
+            )
         if z_opt is not None and (abs(c[0]) > 1e-12 or abs(c[1]) > 1e-12):
             extremos = segmento_recta(c[0], c[1], z_opt)
             if len(extremos) == 2:
@@ -337,6 +447,24 @@ def figura(problema, resultado):
                     )
                 )
 
+    letra = max(13, min(int(tamano), 18))
+    for puesto in _ubicar(etiquetas, tope, letra):
+        fig.add_annotation(
+            x=puesto["x"],
+            y=puesto["y"],
+            text=puesto["texto"],
+            showarrow=False,
+            xanchor="center",
+            yanchor="middle",
+            xshift=puesto["xshift"],
+            yshift=puesto["yshift"],
+            font={"size": letra, "color": "#1c1915"},
+            bgcolor="rgba(255,255,255,0.92)",
+            bordercolor="rgba(28,25,21,0.15)",
+            borderwidth=1,
+            borderpad=3,
+        )
+
     titulo = "Región factible"
     if not region["acotada"]:
         titulo = "La región no está acotada"
@@ -345,9 +473,11 @@ def figura(problema, resultado):
     fig.update_layout(
         title=titulo,
         template="plotly_white",
-        legend={"orientation": "h", "y": -0.2},
+        font={"size": tamano},
+        legend={"orientation": "h", "y": -0.18, "font": {"size": min(int(tamano), 16)}},
         xaxis={"range": [-1, tope], "title": "x1"},
         yaxis={"range": [-1, tope], "title": "x2", "scaleanchor": "x", "scaleratio": 1},
-        margin={"l": 40, "r": 20, "t": 50, "b": 40},
+        margin={"l": 70, "r": 80, "t": 60, "b": 80},
+        height=640,
     )
     return fig, region

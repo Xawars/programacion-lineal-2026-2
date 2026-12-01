@@ -24,11 +24,13 @@ streamlit run app.py
 
 Se abre en el navegador. Se puede cargar uno de los ejemplos o escribir el problema: maximizar o minimizar, el número de variables, las restricciones y el lado derecho. Los coeficientes aceptan enteros y fracciones, como `2/5`.
 
-Hay dos modos. La solución directa muestra las variables, Z, las holguras y los excesos. El paso a paso muestra la forma estándar, la variable que entra, la que sale, el pivote y el tablero de cada iteración.
+Hay dos botones. Solución directa muestra las variables, Z, las holguras y un resumen de los precios sombra. Paso a paso muestra la forma estándar, la variable que entra, la que sale, el pivote y el tablero de cada iteración. La columna que entra va en amarillo, la fila que sale en verde y el pivote en naranja. Al final del paso a paso se compara con el simplex revisado.
+
+Con el problema resuelto aparecen cuatro vistas: Solución, Paso a paso, Gráfica y Sensibilidad. En Sensibilidad están los precios sombra, los costos reducidos y el rango de cada coeficiente de Z y de cada lado derecho.
+
+El tamaño de letra está al lado del título. Guardar o abrir un problema en JSON o CSV queda en un bloque cerrado. Con un problema ya resuelto, el botón Descargar el paso a paso en PDF arma el archivo de las iteraciones.
 
 Con dos variables aparece la región factible, los vértices y la recta de la función objetivo. Con tres o más, la pantalla avisa que el gráfico no aplica.
-
-Si hay un óptimo, debajo quedan los precios sombra, los costos reducidos y el rango de cada coeficiente de Z y de cada lado derecho.
 
 ## Pruebas
 

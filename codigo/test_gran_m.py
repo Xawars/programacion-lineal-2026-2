@@ -164,7 +164,53 @@ def test_sensibilidad():
     )
 
 
+def test_revisado_archivo_pdf():
+    from archivo_problema import a_csv, a_json, desde_texto
+    from pdf_paso import generar_pdf
+    from simplex_revisado import resolver_revisado
+
+    for nombre in (
+        "Wyndor",
+        "Problema 1",
+        "Problema 2",
+        "Problema 3",
+        "Problema 6",
+        "Problema 7",
+        "Ejemplo de clase",
+    ):
+        problema = cargar_preset(nombre)
+        gran = resolver(problema)
+        revisado = resolver_revisado(problema)
+        assert gran.estado == revisado.estado == "optimo", nombre
+        assert gran.z == revisado.z, (nombre, gran.z, revisado.z)
+        if not gran.alerta_multiple:
+            for variable in gran.grupos["x"]:
+                assert gran.valores[variable] == revisado.valores[variable], nombre
+    assert resolver_revisado(cargar_preset("Problema 4")).estado == "infactible"
+    assert resolver_revisado(cargar_preset("Problema 5")).estado == "no_acotado"
+
+    problema = cargar_preset("Problema 2")
+    coeficientes = [texto_valor(coef).split()[0] for coef in problema.c]
+    filas = [
+        ([texto_valor(coef).split()[0] for coef in coefs], rel, texto_valor(b).split()[0])
+        for coefs, rel, b in problema.restricciones
+    ]
+    for nombre, texto in (
+        ("problema.json", a_json(problema.sentido, coeficientes, filas)),
+        ("problema.csv", a_csv(problema.sentido, coeficientes, filas)),
+    ):
+        datos = desde_texto(texto, nombre)
+        otro = Problema(datos["sentido"], datos["c"], datos["restricciones"])
+        assert resolver(otro).z == resolver(problema).z
+
+    blob = generar_pdf(problema, resolver(problema), resolver_revisado(problema))
+    assert blob.startswith(b"%PDF")
+    assert len(blob) > 2000
+    print("\nRevisado, archivo y PDF coincidieron.")
+
+
 if __name__ == "__main__":
     test_todos()
     test_sensibilidad()
+    test_revisado_archivo_pdf()
     print("\nTodo coincidió.")
